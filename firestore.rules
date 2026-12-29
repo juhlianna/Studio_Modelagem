@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'calcinha_tradicional',
+        'calcinha_fio_dental',
+        'calcinha_cintura_alta',
+        'calcinha_calecon',
+        'calcinha_infantil',
+        'sutia',
+        'top',
+        'bralette',
+        'body',
+        'corset',
+        'short_doll',
+        'pijama',
+        'base_geral'
+      ];
+    }
+
+    function isValidPlan(plan) {
+      return plan in ['free', 'pro', 'enterprise'];
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (called on BOTH create and update)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'plan', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'plan', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.plan is string && isValidPlan(data.plan)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'sizeLabel',
+          'pieceCount', 'versionNumber', 'pieces', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'sizeLabel', 'notes',
+          'pieceCount', 'versionNumber', 'thumbnailSvg',
+          'pieces', 'gradingSizes', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category is string && isValidCategory(data.category)
+        && data.sizeLabel is string && data.sizeLabel.size() >= 1 && data.sizeLabel.size() <= 24
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500))
+        && (!('thumbnailSvg' in data) || (data.thumbnailSvg is string && data.thumbnailSvg.size() <= 32000))
+        && data.pieceCount is int && data.pieceCount >= 0 && data.pieceCount <= 40
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && data.pieces is list && data.pieces.size() <= 40
+        && (data.pieces.size() == 0 || data.pieces[0] is map)
+        && (!('gradingSizes' in data) || (
+          data.gradingSizes is list
+          && data.gradingSizes.size() <= 12
+          && (data.gradingSizes.size() == 0 || data.gradingSizes[0] is string)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPatternVersion(data, projectId) {
+      return data.keys().hasAll(['projectId', 'ownerId', 'versionNumber', 'label', 'pieces', 'createdAt'])
+        && data.keys().hasOnly(['projectId', 'ownerId', 'versionNumber', 'label', 'pieces', 'createdAt'])
+        && data.projectId is string && data.projectId == projectId && isValidId(data.projectId)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.pieces is list && data.pieces.size() <= 40
+        && (data.pieces.size() == 0 || data.pieces[0] is map)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMeasurementTable(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'unit', 'rows', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'description', 'unit', 'rows', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.unit in ['cm', 'mm']
+        && data.rows is list && data.rows.size() <= 25
+        && (data.rows.size() == 0 || data.rows[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — strictly private PII & profile
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().plan == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /projects/{projectId} — user-isolated pattern projects
+    // -------------------------------------------------------------------------
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'sizeLabel', 'notes', 'pieceCount',
+            'versionNumber', 'thumbnailSvg', 'pieces', 'gradingSizes', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'category', 'sizeLabel', 'notes', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid;
+
+      // -----------------------------------------------------------------------
+      // /projects/{projectId}/versions/{versionId} — Master Gate to parent
+      // -----------------------------------------------------------------------
+      match /versions/{versionId} {
+        allow get: if isSignedIn()
+          && isValidId(projectId)
+          && isValidId(versionId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/projects/$(projectId))
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow list: if isSignedIn()
+          && resource.data.ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(versionId)
+          && isValidPatternVersion(incoming(), projectId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/projects/$(projectId))
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(versionId)
+          && existing().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /measurementTables/{tableId} — user-isolated body measurement charts
+    // -------------------------------------------------------------------------
+    match /measurementTables/{tableId} {
+      allow get: if isSignedIn() && isValidId(tableId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(tableId)
+        && isValidMeasurementTable(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(tableId)
+        && isValidMeasurementTable(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'unit', 'rows', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(tableId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

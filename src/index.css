@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-forest-950: #0d2219;
+  --color-forest-900: #143326;
+  --color-forest-800: #1b4332;
+  --color-forest-700: #265a44;
+  --color-forest-600: #367358;
+
+  --color-sage-50: #f4f7f5;
+  --color-sage-100: #ebf2ee;
+  --color-sage-200: #dce7e0;
+  --color-sage-300: #c3d5ca;
+  --color-sage-500: #668374;
+  --color-sage-700: #3f5a4c;
+
+  --color-gold-100: #f6eed9;
+  --color-gold-300: #dfc382;
+  --color-gold-500: #b89246;
+  --color-gold-600: #9a7630;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: #f6f8f6;
+    color: #14261e;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+    transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle drafting-paper scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f0f4f1;
+}
+::-webkit-scrollbar-thumb {
+  background: #c3d5ca;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8ea99a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and subscription plan tier for Juhlianna Modelagem Digital.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "plan": { "type": "string", "enum": ["free", "pro", "enterprise"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "plan", "createdAt", "updatedAt"]
+    },
+    "PatternProject": {
+      "title": "PatternProject",
+      "description": "Digitized or drafted sewing pattern project owned by a single user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": {
+          "type": "string",
+          "enum": [
+            "calcinha_tradicional",
+            "calcinha_fio_dental",
+            "calcinha_cintura_alta",
+            "calcinha_calecon",
+            "calcinha_infantil",
+            "sutia",
+            "top",
+            "bralette",
+            "body",
+            "corset",
+            "short_doll",
+            "pijama",
+            "base_geral"
+          ]
+        },
+        "sizeLabel": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "pieceCount": { "type": "integer" },
+        "versionNumber": { "type": "integer" },
+        "thumbnailSvg": { "type": "string", "maxLength": 32000 },
+        "pieces": { "type": "array", "description": "Bounded array of vector pattern piece maps (<= 40 pieces)." },
+        "gradingSizes": { "type": "array", "description": "Active grading size codes (<= 12)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "category", "sizeLabel", "pieceCount", "versionNumber", "pieces", "createdAt", "updatedAt"]
+    },
+    "PatternVersion": {
+      "title": "PatternVersion",
+      "description": "Saved historical snapshot of a pattern project for version recovery.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "versionNumber": { "type": "integer" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pieces": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "ownerId", "versionNumber", "label", "pieces", "createdAt"]
+    },
+    "MeasurementTable": {
+      "title": "MeasurementTable",
+      "description": "Custom body measurement chart for pattern drafting and grading.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "unit": { "type": "string", "enum": ["cm", "mm"] },
+        "rows": { "type": "array", "description": "Up to 25 size rows." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "unit", "rows", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and plan tier isolated per authenticated user."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/PatternProject" },
+      "description": "User-owned sewing pattern projects with vector pieces and metadata."
+    },
+    "/projects/{projectId}/versions/{versionId}": {
+      "schema": { "$ref": "#/entities/PatternVersion" },
+      "description": "Version snapshots nested under each project for recovery."
+    },
+    "/measurementTables/{tableId}": {
+      "schema": { "$ref": "#/entities/MeasurementTable" },
+      "description": "User-owned body measurement tables used for grading and lingerie drafting."
+    }
+  }
+}

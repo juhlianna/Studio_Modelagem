@@ -1,0 +1,6 @@
+{
+  "name": "Juhlianna Modelagem Digital",
+  "description": "Aplicativo web de digitalização, calibração de escala, edição vetorial CAD, gradação e exportação em tamanho real de moldes de costura e lingerie.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
